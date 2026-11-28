@@ -11,8 +11,12 @@ ARQUIVO_ENTRADA = Path(
     "data/processed/contratacoes_3_paginas.csv"
 )
 
-ARQUIVO_SAIDA = Path(
+ARQUIVO_RESUMO = Path(
     "data/processed/relatorio_qualidade.csv"
+)
+
+ARQUIVO_DETALHADO = Path(
+    "data/processed/contratacoes_com_problemas.csv"
 )
 
 
@@ -43,89 +47,223 @@ def carregar_dados():
 
 def validar_dados(df):
 
-    problemas = []
-
-    # Identificador PNCP ausente
-    identificador_ausente = (
-        df["numero_controle_pncp"].isna()
-        | (df["numero_controle_pncp"].astype(str).str.strip() == "")
+    identificador = (
+        df["numero_controle_pncp"]
+        .astype("string")
+        .str.strip()
     )
 
-    # Identificador PNCP duplicado
-    identificador_duplicado = (
-        df["numero_controle_pncp"].duplicated(keep=False)
+    valor_estimado = pd.to_numeric(
+        df["valor_total_estimado"],
+        errors="coerce"
     )
 
-    # Data de publicação inválida
+    valor_homologado = pd.to_numeric(
+        df["valor_total_homologado"],
+        errors="coerce"
+    )
+
     data_publicacao = pd.to_datetime(
         df["data_publicacao"],
         errors="coerce"
     )
 
+    # Regras de qualidade
+
+    identificador_ausente = (
+        identificador.isna()
+        | identificador.eq("")
+    )
+
+    identificador_duplicado = (
+        identificador.notna()
+        & identificador.ne("")
+        & identificador.duplicated(keep=False)
+    )
+
     data_invalida = data_publicacao.isna()
 
-    # Valor estimado ausente ou negativo
-    valor_estimado_invalido = (
-        df["valor_total_estimado"].isna()
-        | (df["valor_total_estimado"] < 0)
+    valor_estimado_ausente = valor_estimado.isna()
+
+    valor_estimado_negativo = (
+        valor_estimado.notna()
+        & (valor_estimado < 0)
     )
 
-    # Valor homologado negativo
-    valor_homologado_invalido = (
-        df["valor_total_homologado"] < 0
+    valor_estimado_zero = (
+        valor_estimado.notna()
+        & (valor_estimado == 0)
     )
 
-    # Montar relatório
+    valor_homologado_negativo = (
+        valor_homologado.notna()
+        & (valor_homologado < 0)
+    )
+
+    valor_homologado_ausente = valor_homologado.isna()
+
+    # Organizar as validações
+
     validacoes = {
         "identificador_ausente": identificador_ausente,
         "identificador_duplicado": identificador_duplicado,
         "data_publicacao_invalida": data_invalida,
-        "valor_estimado_invalido": valor_estimado_invalido,
-        "valor_homologado_negativo": valor_homologado_invalido,
+        "valor_estimado_ausente": valor_estimado_ausente,
+        "valor_estimado_negativo": valor_estimado_negativo,
+        "valor_estimado_igual_a_zero": valor_estimado_zero,
+        "valor_homologado_negativo": valor_homologado_negativo,
+        "valor_homologado_ausente": valor_homologado_ausente,
     }
+
+    classificacoes = {
+        "identificador_ausente": "ERRO",
+        "identificador_duplicado": "ERRO",
+        "data_publicacao_invalida": "ERRO",
+        "valor_estimado_ausente": "ERRO",
+        "valor_estimado_negativo": "ERRO",
+        "valor_estimado_igual_a_zero": "ALERTA",
+        "valor_homologado_negativo": "ERRO",
+        "valor_homologado_ausente": "INFO",
+    }
+    
+    # ==================================================
+    # 4. GERAR RESUMO DAS VALIDAÇÕES
+    # ==================================================
+
+    resumo = []
 
     for nome, resultado in validacoes.items():
 
-        quantidade = resultado.sum()
+        quantidade = int(resultado.sum())
+        severidade = classificacoes[nome]
 
-        problemas.append({
+        if quantidade == 0:
+            status = "APROVADO"
+
+        elif severidade == "ERRO":
+            status = "REPROVADO"
+
+        elif severidade == "ALERTA":
+            status = "ATENCAO"
+
+        else:
+            status = "INFORMATIVO"
+
+        resumo.append({
             "validacao": nome,
-            "registros_com_problema": quantidade,
-            "status": (
-                "APROVADO"
-                if quantidade == 0
-                else "REPROVADO"
-            )
+            "severidade": severidade,
+            "registros_com_ocorrencia": quantidade,
+            "resultado": status
         })
 
-    return pd.DataFrame(problemas)
+    df_resumo = pd.DataFrame(resumo)
+
+    # ==================================================
+    # 5. IDENTIFICAR REGISTROS COM OCORRÊNCIAS
+    # ==================================================
+
+    ocorrencias = [[] for _ in range(len(df))]
+    criticidades = [[] for _ in range(len(df))]
+
+    for nome, resultado in validacoes.items():
+
+        classificacao = classificacoes[nome]
+
+        for posicao, possui_ocorrencia in enumerate(resultado):
+
+            if possui_ocorrencia:
+                ocorrencias[posicao].append(nome)
+                criticidades[posicao].append(classificacao)
+
+    df_detalhado = df.loc[
+        [len(lista) > 0 for lista in ocorrencias]
+    ].copy()
+
+    if not df_detalhado.empty:
+
+        posicoes_com_ocorrencia = [
+            i for i, lista in enumerate(ocorrencias)
+            if len(lista) > 0
+        ]
+
+        criticidade_final = []
+
+        for posicao in posicoes_com_ocorrencia:
+
+            classificacoes_registro = criticidades[posicao]
+
+            if "ERRO" in classificacoes_registro:
+                criticidade_final.append("ERRO")
+
+            elif "ALERTA" in classificacoes_registro:
+                criticidade_final.append("ALERTA")
+
+            else:
+                criticidade_final.append("INFO")
+
+        df_detalhado["criticidade"] = criticidade_final
+
+        df_detalhado["ocorrencias"] = [
+            "; ".join(ocorrencias[posicao])
+            for posicao in posicoes_com_ocorrencia
+        ]
+
+    return df_resumo, df_detalhado
 
 
 # ==================================================
-# 4. EXECUÇÃO PRINCIPAL
+# 6. SALVAR RELATÓRIOS
+# ==================================================
+
+def salvar_relatorios(df_resumo, df_detalhado):
+
+    ARQUIVO_RESUMO.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    df_resumo.to_csv(
+        ARQUIVO_RESUMO,
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+    df_detalhado.to_csv(
+        ARQUIVO_DETALHADO,
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+    print(f"\nResumo salvo em: {ARQUIVO_RESUMO}")
+    print(f"Detalhamento salvo em: {ARQUIVO_DETALHADO}")
+
+
+# ==================================================
+# 7. EXECUÇÃO PRINCIPAL
 # ==================================================
 
 if __name__ == "__main__":
 
     df = carregar_dados()
 
-    relatorio = validar_dados(df)
+    resumo, detalhado = validar_dados(df)
 
-    print("\n--- RELATÓRIO DE QUALIDADE ---")
+    print("\n--- RESUMO DE QUALIDADE ---")
+    print(resumo.to_string(index=False))
 
-    print(relatorio.to_string(index=False))
+    print("\n--- REGISTROS COM OCORRÊNCIAS ---")
 
-    ARQUIVO_SAIDA.parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    if detalhado.empty:
+        print("Nenhuma ocorrência identificada.")
+    else:
+        colunas_exibicao = [
+            "numero_controle_pncp",
+            "criticidade",
+            "ocorrencias"
+        ]
 
-    relatorio.to_csv(
-        ARQUIVO_SAIDA,
-        index=False,
-        encoding="utf-8-sig"
-    )
+        print(
+            detalhado[colunas_exibicao].to_string(index=False)
+        )
 
-    print(
-        f"\nRelatório salvo em: {ARQUIVO_SAIDA}"
-    )
+    salvar_relatorios(resumo, detalhado)
