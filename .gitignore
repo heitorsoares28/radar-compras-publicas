@@ -1,0 +1,17 @@
+# Ambiente virtual
+.venv/
+
+# Cache Python
+__pycache__/
+*.pyc
+
+# Dados locais
+data/raw/
+data/processed/
+data/samples/
+
+# Arquivos de ambiente
+.env
+
+# Arquivos do macOS
+.DS_Store
