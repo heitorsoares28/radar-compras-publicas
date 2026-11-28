@@ -15,3 +15,7 @@ data/samples/
 
 # Arquivos do macOS
 .DS_Store
+
+# Logs locais
+logs/
+
