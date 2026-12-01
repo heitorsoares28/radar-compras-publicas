@@ -34,6 +34,8 @@ INTERVALO_ENTRE_PAGINAS = 0.2
 # CONFIGURAÇÕES DE ARQUIVOS
 # ==================================================
 
+PASTA_BRONZE = "data/bronze/contratacoes"
+
 ARQUIVO_JSON = "data/raw/contratacoes_teste.json"
 
 ARQUIVO_LOG = "logs/extracao.log"

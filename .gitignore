@@ -9,6 +9,9 @@ __pycache__/
 data/raw/
 data/processed/
 data/samples/
+data/bronze/
+data/silver/
+data/gold/
 
 # Arquivos de ambiente
 .env
@@ -18,4 +21,3 @@ data/samples/
 
 # Logs locais
 logs/
-

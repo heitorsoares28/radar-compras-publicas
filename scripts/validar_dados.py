@@ -7,42 +7,61 @@ import pandas as pd
 # 1. CONFIGURAÇÕES
 # ==================================================
 
-ARQUIVO_ENTRADA = Path(
-    "data/processed/contratacoes_3_paginas.csv"
-)
-
-ARQUIVO_RESUMO = Path(
-    "data/processed/relatorio_qualidade.csv"
-)
-
-ARQUIVO_DETALHADO = Path(
-    "data/processed/contratacoes_com_problemas.csv"
-)
-
+PASTA_SILVER = Path("data/silver/contratacoes")
 
 # ==================================================
-# 2. CARREGAMENTO DOS DADOS
+# 2. LOCALIZAR ÚLTIMA EXECUÇÃO SILVER
 # ==================================================
 
-def carregar_dados():
+def localizar_ultima_execucao():
 
-    if not ARQUIVO_ENTRADA.exists():
-        raise FileNotFoundError(
-            f"Arquivo não encontrado: {ARQUIVO_ENTRADA}"
-        )
-
-    df = pd.read_csv(
-        ARQUIVO_ENTRADA,
-        encoding="utf-8-sig"
+    execucoes = list(
+        PASTA_SILVER.glob("execucao_*")
     )
 
+    if not execucoes:
+        raise FileNotFoundError(
+            "Nenhuma execução encontrada na camada Silver."
+        )
+
+    ultima_execucao = max(
+        execucoes,
+        key=lambda pasta: pasta.name
+    )
+
+    arquivo_entrada = ultima_execucao / "contratacoes.parquet"
+
+    if not arquivo_entrada.exists():
+        raise FileNotFoundError(
+            f"Arquivo Parquet não encontrado: {arquivo_entrada}"
+        )
+
+    pasta_relatorios = ultima_execucao / "qualidade"
+
+    print("Execução Silver selecionada:", ultima_execucao)
+
+    return arquivo_entrada, pasta_relatorios
+
+# ==================================================
+# 3. CARREGAMENTO DOS DADOS
+# ==================================================
+
+def carregar_dados(arquivo_entrada):
+
+    if not arquivo_entrada.exists():
+        raise FileNotFoundError(
+            f"Arquivo não encontrado: {arquivo_entrada}"
+        )
+
+    df = pd.read_parquet(arquivo_entrada)
+
     print(f"Registros carregados: {len(df)}")
+    print(f"Colunas carregadas: {len(df.columns)}")
 
     return df
 
-
 # ==================================================
-# 3. VALIDAÇÃO DA QUALIDADE DOS DADOS
+# 4. VALIDAÇÃO DA QUALIDADE DOS DADOS
 # ==================================================
 
 def validar_dados(df):
@@ -127,7 +146,7 @@ def validar_dados(df):
     }
     
     # ==================================================
-    # 4. GERAR RESUMO DAS VALIDAÇÕES
+    # 5. GERAR RESUMO DAS VALIDAÇÕES
     # ==================================================
 
     resumo = []
@@ -159,7 +178,7 @@ def validar_dados(df):
     df_resumo = pd.DataFrame(resumo)
 
     # ==================================================
-    # 5. IDENTIFICAR REGISTROS COM OCORRÊNCIAS
+    # 6. IDENTIFICAR REGISTROS COM OCORRÊNCIAS
     # ==================================================
 
     ocorrencias = [[] for _ in range(len(df))]
@@ -212,42 +231,53 @@ def validar_dados(df):
 
 
 # ==================================================
-# 6. SALVAR RELATÓRIOS
+# 7. SALVAR RELATÓRIOS
 # ==================================================
 
-def salvar_relatorios(df_resumo, df_detalhado):
+def salvar_relatorios(df_resumo, df_detalhado, pasta_relatorios):
 
-    ARQUIVO_RESUMO.parent.mkdir(
+    pasta_relatorios.mkdir(
         parents=True,
         exist_ok=True
     )
 
+    arquivo_resumo = pasta_relatorios / "resumo_qualidade.csv"
+
+    arquivo_detalhado = (
+        pasta_relatorios / "contratacoes_com_problemas.csv"
+    )
+
     df_resumo.to_csv(
-        ARQUIVO_RESUMO,
+        arquivo_resumo,
         index=False,
         encoding="utf-8-sig"
     )
 
     df_detalhado.to_csv(
-        ARQUIVO_DETALHADO,
+        arquivo_detalhado,
         index=False,
         encoding="utf-8-sig"
     )
 
-    print(f"\nResumo salvo em: {ARQUIVO_RESUMO}")
-    print(f"Detalhamento salvo em: {ARQUIVO_DETALHADO}")
+    print(f"\nResumo salvo em: {arquivo_resumo}")
+    print(f"Detalhamento salvo em: {arquivo_detalhado}")
 
 
 # ==================================================
-# 7. EXECUÇÃO DA VALIDAÇÃO
+# 8. EXECUÇÃO DA VALIDAÇÃO
 # ==================================================
 
 def executar_validacao():
 
     print("\nIniciando validação da qualidade dos dados.")
 
-    df = carregar_dados()
+    # Localizar última execução Silver
+    arquivo_entrada, pasta_relatorios = localizar_ultima_execucao()
 
+    # Carregar dados Parquet
+    df = carregar_dados(arquivo_entrada)
+
+    # Executar regras de qualidade
     resumo, detalhado = validar_dados(df)
 
     print("\n--- RESUMO DE QUALIDADE ---")
@@ -269,15 +299,19 @@ def executar_validacao():
             detalhado[colunas_exibicao].to_string(index=False)
         )
 
-    salvar_relatorios(resumo, detalhado)
+    # Salvar relatórios da execução
+    salvar_relatorios(
+        resumo,
+        detalhado,
+        pasta_relatorios
+    )
 
     print("\nValidação concluída com sucesso.")
 
     return resumo, detalhado
 
-
 # ==================================================
-# 8. EXECUÇÃO INDIVIDUAL
+# 9. EXECUÇÃO INDIVIDUAL
 # ==================================================
 
 if __name__ == "__main__":

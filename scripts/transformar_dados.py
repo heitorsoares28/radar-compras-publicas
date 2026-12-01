@@ -8,30 +8,70 @@ import pandas as pd
 # 1. CONFIGURAÇÃO DOS ARQUIVOS
 # ==================================================
 
-ARQUIVO_ENTRADA = Path("data/raw/contratacoes_teste.json")
-PASTA_SAIDA = Path("data/processed")
-ARQUIVO_SAIDA = PASTA_SAIDA / "contratacoes_3_paginas.csv"
-
+PASTA_BRONZE = Path("data/bronze/contratacoes")
+PASTA_SILVER = Path("data/silver/contratacoes")
 
 # ==================================================
-# 2. FUNÇÃO DE TRANSFORMAÇÃO
+# 2. LOCALIZAR ÚLTIMA EXECUÇÃO BRONZE
+# ==================================================
+
+def localizar_ultima_execucao():
+
+    execucoes = list(
+        PASTA_BRONZE.glob(
+            "ano=*/mes=*/dia=*/execucao_*"
+        )
+    )
+
+    if not execucoes:
+        raise FileNotFoundError(
+            "Nenhuma execução encontrada na camada Bronze."
+        )
+
+    ultima_execucao = max(
+        execucoes,
+        key=lambda pasta: pasta.name
+    )
+
+    arquivo_dados = ultima_execucao / "dados.json"
+    arquivo_metadados = ultima_execucao / "metadados.json"
+
+    if not arquivo_dados.exists():
+        raise FileNotFoundError(
+            f"Arquivo de dados não encontrado: {arquivo_dados}"
+        )
+
+    if not arquivo_metadados.exists():
+        raise FileNotFoundError(
+            f"Arquivo de metadados não encontrado: {arquivo_metadados}"
+        )
+
+    print("Execução Bronze selecionada:", ultima_execucao)
+
+    return arquivo_dados, arquivo_metadados
+
+# ==================================================
+# 3. FUNÇÃO DE TRANSFORMAÇÃO
 # ==================================================
 
 def executar_transformacao():
 
     print("\nIniciando transformação dos dados.")
 
-    # Ler o arquivo JSON
-    if not ARQUIVO_ENTRADA.exists():
-        raise FileNotFoundError(
-            f"Arquivo JSON não encontrado: {ARQUIVO_ENTRADA}"
-        )
+    # Localizar arquivos da última execução Bronze
+    arquivo_dados, arquivo_metadados = localizar_ultima_execucao()
 
-    with ARQUIVO_ENTRADA.open("r", encoding="utf-8") as arquivo:
+    # Ler dados brutos
+    with arquivo_dados.open("r", encoding="utf-8") as arquivo:
         dados = json.load(arquivo)
+
+    # Ler metadados da extração
+    with arquivo_metadados.open("r", encoding="utf-8") as arquivo:
+        metadados = json.load(arquivo)
 
     registros = dados["resultado"]
 
+    print("ID da execução:", metadados["id_execucao"])
     print("Registros carregados:", len(registros))
 
     # Converter registros em DataFrame
@@ -79,16 +119,25 @@ def executar_transformacao():
     print("\nDimensão da tabela:")
     print(df.shape)
 
-    # Salvar CSV
-    PASTA_SAIDA.mkdir(parents=True, exist_ok=True)
+    # Adicionar identificador da execução de origem
+    df["id_execucao"] = metadados["id_execucao"]
 
-    df.to_csv(
-        ARQUIVO_SAIDA,
+    # Criar diretório da execução na Silver
+    pasta_saida = PASTA_SILVER / metadados["id_execucao"]
+    pasta_saida.mkdir(parents=True, exist_ok=True)
+
+    # Definir caminho do arquivo Parquet
+    arquivo_saida = pasta_saida / "contratacoes.parquet"
+
+    # Salvar dados tratados em Parquet
+    df.to_parquet(
+        arquivo_saida,
+        engine="pyarrow",
         index=False,
-        encoding="utf-8-sig"
+        compression="snappy"
     )
 
-    print("\nArquivo CSV salvo em:", ARQUIVO_SAIDA)
+    print("\nArquivo Parquet salvo em:", arquivo_saida)
 
     # Análises exploratórias
     print("\n--- Análise exploratória dos dados ---")
@@ -129,7 +178,7 @@ def executar_transformacao():
 
 
 # ==================================================
-# 3. EXECUÇÃO INDIVIDUAL
+# 4. EXECUÇÃO INDIVIDUAL
 # ==================================================
 
 if __name__ == "__main__":

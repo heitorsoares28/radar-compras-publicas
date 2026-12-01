@@ -1,8 +1,10 @@
+from datetime import datetime
 from pathlib import Path
 import json
 import logging
 import time
 import requests
+import uuid
 
 from config import (
     URL,
@@ -11,7 +13,7 @@ from config import (
     MAX_TENTATIVAS,
     TIMEOUT,
     INTERVALO_ENTRE_PAGINAS,
-    ARQUIVO_JSON,
+    PASTA_BRONZE,
     ARQUIVO_LOG
 )
 
@@ -121,6 +123,7 @@ def extrair_dados():
 
     todos_registros = []
 
+    inicio_extracao = datetime.now()
     logger.info("Iniciando extração de dados.")
 
     dados = consultar_api(PARAMETROS, pagina=1)
@@ -173,28 +176,58 @@ def extrair_dados():
 
         time.sleep(INTERVALO_ENTRE_PAGINAS)
 
+    fim_extracao = datetime.now()
+
+    metadados = {
+        "fonte": "Compras.gov.br - Dados Abertos",
+        "endpoint": URL,
+        "data_inicio_extracao": inicio_extracao.isoformat(),
+        "data_fim_extracao": fim_extracao.isoformat(),
+        "parametros": PARAMETROS,
+        "total_registros_api": total_registros_api,
+        "total_paginas_api": total_paginas_api,
+        "paginas_extraidas": paginas_extrair,
+        "total_registros_extraidos": len(todos_registros)
+    }
+
     logger.info(
         "Extração finalizada. Total de registros: %s",
         len(todos_registros)
     )
 
-    return todos_registros
-
+    return todos_registros, metadados
 
 # ==================================================
 # 4. SALVAR DADOS BRUTOS
 # ==================================================
 
-def salvar_json(registros):
+def salvar_bronze(registros, metadados):
 
-    caminho_saida = Path(ARQUIVO_JSON)
-    caminho_saida.parent.mkdir(parents=True, exist_ok=True)
+    agora = datetime.now()
+
+    identificador_execucao = (
+        f"execucao_{agora.strftime('%Y%m%d_%H%M%S')}_"
+        f"{uuid.uuid4().hex[:8]}"
+    )
+
+    pasta_saida = (
+        Path(PASTA_BRONZE)
+        / f"ano={agora.year}"
+        / f"mes={agora.month:02d}"
+        / f"dia={agora.day:02d}"
+        / identificador_execucao
+    )
+
+    pasta_saida.mkdir(parents=True, exist_ok=True)
+
+    arquivo_dados = pasta_saida / "dados.json"
+    arquivo_metadados = pasta_saida / "metadados.json"
 
     dados_extraidos = {
         "resultado": registros
     }
 
-    with caminho_saida.open("w", encoding="utf-8") as arquivo:
+    with arquivo_dados.open("w", encoding="utf-8") as arquivo:
         json.dump(
             dados_extraidos,
             arquivo,
@@ -202,8 +235,20 @@ def salvar_json(registros):
             indent=4
         )
 
-    logger.info("Arquivo JSON salvo em: %s", caminho_saida)
+    metadados["id_execucao"] = identificador_execucao
 
+    with arquivo_metadados.open("w", encoding="utf-8") as arquivo:
+        json.dump(
+            metadados,
+            arquivo,
+            ensure_ascii=False,
+            indent=4
+        )
+
+    logger.info("Dados Bronze salvos em: %s", arquivo_dados)
+    logger.info("Metadados salvos em: %s", arquivo_metadados)
+
+    return pasta_saida
 
 # ==================================================
 # 5. EXECUÇÃO PRINCIPAL
@@ -212,10 +257,17 @@ def salvar_json(registros):
 def executar_extracao():
 
     try:
-        registros = extrair_dados()
-        salvar_json(registros)
+        registros, metadados = extrair_dados()
 
-        logger.info("Processo de extração concluído com sucesso.")
+        pasta_saida = salvar_bronze(
+            registros,
+            metadados
+        )
+
+        logger.info(
+            "Processo de extração concluído com sucesso. Pasta: %s",
+            pasta_saida
+        )
 
     except Exception:
         logger.exception("A extração foi interrompida.")
