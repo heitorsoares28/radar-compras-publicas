@@ -239,10 +239,12 @@ def salvar_relatorios(df_resumo, df_detalhado):
 
 
 # ==================================================
-# 7. EXECUÇÃO PRINCIPAL
+# 7. EXECUÇÃO DA VALIDAÇÃO
 # ==================================================
 
-if __name__ == "__main__":
+def executar_validacao():
+
+    print("\nIniciando validação da qualidade dos dados.")
 
     df = carregar_dados()
 
@@ -255,6 +257,7 @@ if __name__ == "__main__":
 
     if detalhado.empty:
         print("Nenhuma ocorrência identificada.")
+
     else:
         colunas_exibicao = [
             "numero_controle_pncp",
@@ -267,3 +270,15 @@ if __name__ == "__main__":
         )
 
     salvar_relatorios(resumo, detalhado)
+
+    print("\nValidação concluída com sucesso.")
+
+    return resumo, detalhado
+
+
+# ==================================================
+# 8. EXECUÇÃO INDIVIDUAL
+# ==================================================
+
+if __name__ == "__main__":
+    executar_validacao()

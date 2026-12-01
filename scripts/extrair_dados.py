@@ -209,14 +209,18 @@ def salvar_json(registros):
 # 5. EXECUÇÃO PRINCIPAL
 # ==================================================
 
-if __name__ == "__main__":
+def executar_extracao():
 
     try:
         registros = extrair_dados()
         salvar_json(registros)
 
-        logger.info("Processo concluído com sucesso.")
+        logger.info("Processo de extração concluído com sucesso.")
 
     except Exception:
         logger.exception("A extração foi interrompida.")
         raise
+
+
+if __name__ == "__main__":
+    executar_extracao()
