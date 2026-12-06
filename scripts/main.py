@@ -8,6 +8,7 @@ from transformar_dados import executar_transformacao
 from validar_dados import executar_validacao
 from gerar_gold import executar_gold
 from upload_gcs import executar_upload
+from atualizar_bigquery import executar_atualizacao_bigquery
 
 # ==================================================
 # 2. QUALITY GATE
@@ -90,7 +91,7 @@ def executar_pipeline():
     print("=" * 50)
 
     # ETAPA 1: EXTRAÇÃO
-    print("\n[ETAPA 1/6] EXTRAÇÃO DOS DADOS")
+    print("\n[ETAPA 1/7] EXTRAÇÃO DOS DADOS")
 
     pasta_bronze = executar_extracao()
     id_execucao = pasta_bronze.name
@@ -100,33 +101,33 @@ def executar_pipeline():
     print("\nExtração finalizada.")
 
     # ETAPA 2: TRANSFORMAÇÃO
-    print("\n[ETAPA 2/6] TRANSFORMAÇÃO DOS DADOS")
+    print("\n[ETAPA 2/7] TRANSFORMAÇÃO DOS DADOS")
 
     executar_transformacao()
 
     print("\nTransformação finalizada.")
 
     # ETAPA 3: VALIDAÇÃO
-    print("\n[ETAPA 3/6] VALIDAÇÃO DA QUALIDADE")
+    print("\n[ETAPA 3/7] VALIDAÇÃO DA QUALIDADE")
 
     resumo, detalhado = executar_validacao()
 
     print("\nValidação finalizada.")
 
     # ETAPA 4: QUALITY GATE
-    print("\n[ETAPA 4/6] QUALITY GATE")
+    print("\n[ETAPA 4/7] QUALITY GATE")
 
     executar_quality_gate(resumo)
 
     # ETAPA 5: GERAÇÃO GOLD
-    print("\n[ETAPA 5/6] GERAÇÃO DA CAMADA GOLD")
+    print("\n[ETAPA 5/7] GERAÇÃO DA CAMADA GOLD")
 
     executar_gold()
 
     print("\nCamada Gold finalizada.")
 
     # ETAPA 6: UPLOAD PARA O GCS
-    print("\n[ETAPA 6/6] UPLOAD PARA O GOOGLE CLOUD STORAGE")
+    print("\n[ETAPA 6/7] UPLOAD PARA O GOOGLE CLOUD STORAGE")
 
     executar_upload(
         pasta_bronze,
@@ -134,6 +135,13 @@ def executar_pipeline():
     )
 
     print("\nUpload finalizado.")
+
+    # ETAPA 7: ATUALIZAÇÃO DO BIGQUERY
+    print("\n[ETAPA 7/7] ATUALIZAÇÃO DO BIGQUERY")
+
+    executar_atualizacao_bigquery(id_execucao)
+
+    print("\nBigQuery atualizado com sucesso.")
 
     # CONCLUSÃO
     print("\n" + "=" * 50)
