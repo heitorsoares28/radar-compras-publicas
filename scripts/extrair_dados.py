@@ -268,6 +268,8 @@ def executar_extracao():
             "Processo de extração concluído com sucesso. Pasta: %s",
             pasta_saida
         )
+        
+        return pasta_saida
 
     except Exception:
         logger.exception("A extração foi interrompida.")

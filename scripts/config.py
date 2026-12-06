@@ -39,3 +39,9 @@ PASTA_BRONZE = "data/bronze/contratacoes"
 ARQUIVO_JSON = "data/raw/contratacoes_teste.json"
 
 ARQUIVO_LOG = "logs/extracao.log"
+
+# ==================================================
+# CONFIGURAÇÕES DO GOOGLE CLOUD STORAGE
+# ==================================================
+
+BUCKET_GCS = "radar-compras-publicas-heitor-2026"
